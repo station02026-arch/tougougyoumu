@@ -33,7 +33,16 @@ mixin _$DrawingState {
   DrawingDirection? get drawingDirection => throw _privateConstructorUsedError;
   ConnectionPoint? get activeConnectionPoint =>
       throw _privateConstructorUsedError; // Where the NEXT part connects
-  String? get lastElementId => throw _privateConstructorUsedError;
+  String? get lastElementId =>
+      throw _privateConstructorUsedError; // ID of the tip element
+  bool get isExistingMode =>
+      throw _privateConstructorUsedError; // Existing pipe mode (Renovation)
+  ConnectionPoint? get lastRegularConnectionPoint =>
+      throw _privateConstructorUsedError; // Save main-line anchor
+  // Auto-Jump Queue
+  List<ConnectionPoint> get unresolvedBranches =>
+      throw _privateConstructorUsedError; // UI Logic
+  bool get isReducingMode => throw _privateConstructorUsedError;
 
   /// Create a copy of DrawingState
   /// with the given fields replaced by the non-null parameter values.
@@ -61,6 +70,10 @@ abstract class $DrawingStateCopyWith<$Res> {
     DrawingDirection? drawingDirection,
     ConnectionPoint? activeConnectionPoint,
     String? lastElementId,
+    bool isExistingMode,
+    ConnectionPoint? lastRegularConnectionPoint,
+    List<ConnectionPoint> unresolvedBranches,
+    bool isReducingMode,
   });
 
   $MaterialMasterCopyWith<$Res>? get selectedPart;
@@ -92,6 +105,10 @@ class _$DrawingStateCopyWithImpl<$Res, $Val extends DrawingState>
     Object? drawingDirection = freezed,
     Object? activeConnectionPoint = freezed,
     Object? lastElementId = freezed,
+    Object? isExistingMode = null,
+    Object? lastRegularConnectionPoint = freezed,
+    Object? unresolvedBranches = null,
+    Object? isReducingMode = null,
   }) {
     return _then(
       _value.copyWith(
@@ -139,6 +156,22 @@ class _$DrawingStateCopyWithImpl<$Res, $Val extends DrawingState>
                 ? _value.lastElementId
                 : lastElementId // ignore: cast_nullable_to_non_nullable
                       as String?,
+            isExistingMode: null == isExistingMode
+                ? _value.isExistingMode
+                : isExistingMode // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            lastRegularConnectionPoint: freezed == lastRegularConnectionPoint
+                ? _value.lastRegularConnectionPoint
+                : lastRegularConnectionPoint // ignore: cast_nullable_to_non_nullable
+                      as ConnectionPoint?,
+            unresolvedBranches: null == unresolvedBranches
+                ? _value.unresolvedBranches
+                : unresolvedBranches // ignore: cast_nullable_to_non_nullable
+                      as List<ConnectionPoint>,
+            isReducingMode: null == isReducingMode
+                ? _value.isReducingMode
+                : isReducingMode // ignore: cast_nullable_to_non_nullable
+                      as bool,
           )
           as $Val,
     );
@@ -180,6 +213,10 @@ abstract class _$$DrawingStateImplCopyWith<$Res>
     DrawingDirection? drawingDirection,
     ConnectionPoint? activeConnectionPoint,
     String? lastElementId,
+    bool isExistingMode,
+    ConnectionPoint? lastRegularConnectionPoint,
+    List<ConnectionPoint> unresolvedBranches,
+    bool isReducingMode,
   });
 
   @override
@@ -211,6 +248,10 @@ class __$$DrawingStateImplCopyWithImpl<$Res>
     Object? drawingDirection = freezed,
     Object? activeConnectionPoint = freezed,
     Object? lastElementId = freezed,
+    Object? isExistingMode = null,
+    Object? lastRegularConnectionPoint = freezed,
+    Object? unresolvedBranches = null,
+    Object? isReducingMode = null,
   }) {
     return _then(
       _$DrawingStateImpl(
@@ -258,6 +299,22 @@ class __$$DrawingStateImplCopyWithImpl<$Res>
             ? _value.lastElementId
             : lastElementId // ignore: cast_nullable_to_non_nullable
                   as String?,
+        isExistingMode: null == isExistingMode
+            ? _value.isExistingMode
+            : isExistingMode // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        lastRegularConnectionPoint: freezed == lastRegularConnectionPoint
+            ? _value.lastRegularConnectionPoint
+            : lastRegularConnectionPoint // ignore: cast_nullable_to_non_nullable
+                  as ConnectionPoint?,
+        unresolvedBranches: null == unresolvedBranches
+            ? _value._unresolvedBranches
+            : unresolvedBranches // ignore: cast_nullable_to_non_nullable
+                  as List<ConnectionPoint>,
+        isReducingMode: null == isReducingMode
+            ? _value.isReducingMode
+            : isReducingMode // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }
@@ -269,7 +326,7 @@ class _$DrawingStateImpl implements _DrawingState {
   const _$DrawingStateImpl({
     final List<DrawingElement> elements = const [],
     this.selectedCategory = 'HIVP',
-    this.selectedSize = '20',
+    this.selectedSize = '13',
     this.selectedPart = null,
     this.currentRotation = 0,
     this.currentBend = -90.0,
@@ -278,7 +335,12 @@ class _$DrawingStateImpl implements _DrawingState {
     this.drawingDirection = null,
     this.activeConnectionPoint = null,
     this.lastElementId = null,
-  }) : _elements = elements;
+    this.isExistingMode = false,
+    this.lastRegularConnectionPoint = null,
+    final List<ConnectionPoint> unresolvedBranches = const [],
+    this.isReducingMode = false,
+  }) : _elements = elements,
+       _unresolvedBranches = unresolvedBranches;
 
   final List<DrawingElement> _elements;
   @override
@@ -325,10 +387,36 @@ class _$DrawingStateImpl implements _DrawingState {
   @override
   @JsonKey()
   final String? lastElementId;
+  // ID of the tip element
+  @override
+  @JsonKey()
+  final bool isExistingMode;
+  // Existing pipe mode (Renovation)
+  @override
+  @JsonKey()
+  final ConnectionPoint? lastRegularConnectionPoint;
+  // Save main-line anchor
+  // Auto-Jump Queue
+  final List<ConnectionPoint> _unresolvedBranches;
+  // Save main-line anchor
+  // Auto-Jump Queue
+  @override
+  @JsonKey()
+  List<ConnectionPoint> get unresolvedBranches {
+    if (_unresolvedBranches is EqualUnmodifiableListView)
+      return _unresolvedBranches;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_unresolvedBranches);
+  }
+
+  // UI Logic
+  @override
+  @JsonKey()
+  final bool isReducingMode;
 
   @override
   String toString() {
-    return 'DrawingState(elements: $elements, selectedCategory: $selectedCategory, selectedSize: $selectedSize, selectedPart: $selectedPart, currentRotation: $currentRotation, currentBend: $currentBend, selectedLength: $selectedLength, ghostPosition: $ghostPosition, drawingDirection: $drawingDirection, activeConnectionPoint: $activeConnectionPoint, lastElementId: $lastElementId)';
+    return 'DrawingState(elements: $elements, selectedCategory: $selectedCategory, selectedSize: $selectedSize, selectedPart: $selectedPart, currentRotation: $currentRotation, currentBend: $currentBend, selectedLength: $selectedLength, ghostPosition: $ghostPosition, drawingDirection: $drawingDirection, activeConnectionPoint: $activeConnectionPoint, lastElementId: $lastElementId, isExistingMode: $isExistingMode, lastRegularConnectionPoint: $lastRegularConnectionPoint, unresolvedBranches: $unresolvedBranches, isReducingMode: $isReducingMode)';
   }
 
   @override
@@ -356,7 +444,21 @@ class _$DrawingStateImpl implements _DrawingState {
             (identical(other.activeConnectionPoint, activeConnectionPoint) ||
                 other.activeConnectionPoint == activeConnectionPoint) &&
             (identical(other.lastElementId, lastElementId) ||
-                other.lastElementId == lastElementId));
+                other.lastElementId == lastElementId) &&
+            (identical(other.isExistingMode, isExistingMode) ||
+                other.isExistingMode == isExistingMode) &&
+            (identical(
+                  other.lastRegularConnectionPoint,
+                  lastRegularConnectionPoint,
+                ) ||
+                other.lastRegularConnectionPoint ==
+                    lastRegularConnectionPoint) &&
+            const DeepCollectionEquality().equals(
+              other._unresolvedBranches,
+              _unresolvedBranches,
+            ) &&
+            (identical(other.isReducingMode, isReducingMode) ||
+                other.isReducingMode == isReducingMode));
   }
 
   @override
@@ -373,6 +475,10 @@ class _$DrawingStateImpl implements _DrawingState {
     drawingDirection,
     activeConnectionPoint,
     lastElementId,
+    isExistingMode,
+    lastRegularConnectionPoint,
+    const DeepCollectionEquality().hash(_unresolvedBranches),
+    isReducingMode,
   );
 
   /// Create a copy of DrawingState
@@ -397,6 +503,10 @@ abstract class _DrawingState implements DrawingState {
     final DrawingDirection? drawingDirection,
     final ConnectionPoint? activeConnectionPoint,
     final String? lastElementId,
+    final bool isExistingMode,
+    final ConnectionPoint? lastRegularConnectionPoint,
+    final List<ConnectionPoint> unresolvedBranches,
+    final bool isReducingMode,
   }) = _$DrawingStateImpl;
 
   @override
@@ -421,7 +531,16 @@ abstract class _DrawingState implements DrawingState {
   @override
   ConnectionPoint? get activeConnectionPoint; // Where the NEXT part connects
   @override
-  String? get lastElementId;
+  String? get lastElementId; // ID of the tip element
+  @override
+  bool get isExistingMode; // Existing pipe mode (Renovation)
+  @override
+  ConnectionPoint? get lastRegularConnectionPoint; // Save main-line anchor
+  // Auto-Jump Queue
+  @override
+  List<ConnectionPoint> get unresolvedBranches; // UI Logic
+  @override
+  bool get isReducingMode;
 
   /// Create a copy of DrawingState
   /// with the given fields replaced by the non-null parameter values.

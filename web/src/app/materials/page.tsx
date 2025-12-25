@@ -9,9 +9,9 @@ export const dynamic = 'force-dynamic';
 
 export default async function MaterialsPage() {
     const supabase = await createClient();
-    const { data: materials } = await supabase
-        .from("materials")
-        .select("*")
+    const { data: models } = await supabase
+        .from("product_models")
+        .select("*, materials(id, size, unit_price)")
         .order("category", { ascending: true })
         .order("name", { ascending: true });
 
@@ -31,8 +31,8 @@ export default async function MaterialsPage() {
 
                 <div className="rounded-md">
                     {/* Pass data to Client Component */}
-                    {materials ? (
-                        <MaterialListClient initialMaterials={materials} />
+                    {models ? (
+                        <MaterialListClient initialModels={models} />
                     ) : (
                         <div>Loading...</div>
                     )}

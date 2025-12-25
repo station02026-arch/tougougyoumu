@@ -5,135 +5,147 @@ import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Header } from '@/components/layout/header';
-import { ChevronLeft, Trash2, Plus } from 'lucide-react';
-import { deleteMaterial } from '../../actions';
+import { ChevronLeft, Trash2, Plus, Save } from 'lucide-react';
 import Link from 'next/link';
 
-export default function EditMaterialPage({
+import { deleteProductModel, updateProductModel } from '../../actions';
+
+export default function EditProductModelPage({
     params,
 }: {
     params: Promise<{ id: string }>;
 }) {
     const router = useRouter();
     // Unwrap params using React.use()
-    const { id: materialId } = use(params);
+    const { id: modelId } = use(params);
 
     const [loading, setLoading] = useState(false);
     const [fetching, setFetching] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [drawingFamilies, setDrawingFamilies] = useState<any[]>([]);
     const [drawingMasters, setDrawingMasters] = useState<any[]>([]);
 
-    // Form States
+    // Model State
     const [category, setCategory] = useState('');
-    const [size, setSize] = useState('');
-    const [name, setName] = useState(''); // Name is editable but auto-generatable
-    const [shapeType, setShapeType] = useState(''); // Helper for generating names
-    const [unitPrice, setUnitPrice] = useState<number>(0);
-    const [unit, setUnit] = useState<string>(''); // Unit state
-    const [connectionType, setConnectionType] = useState('');
-    const [drawingMasterId, setDrawingMasterId] = useState('');
-    // Port Management (Removed - Moved to Drawing Master)
+    const [name, setName] = useState('');
+    const [drawingFamilyId, setDrawingFamilyId] = useState('');
 
-    // Mapping for Shape Type to Japanese Label
-    const shapeTypeLabels: Record<string, string> = {
-        'pipe': 'パイプ',
-        'elbow': 'エルボ',
-        'tee': 'チーズ',
-        'cap': 'キャップ',
-        'socket': 'ソケット',
-        'valve': '逆止付',
-        'eras_male': 'エラス(オス)',
-        'eras_female': 'エラス(メス)',
-        'eras_meter': 'エラス(メーター)',
-        'other': 'その他',
-    };
+    // Variants State
+    interface Variant {
+        id?: number; // Optional for new items
+        size: string;
+        unit_price: number;
+        drawing_master_id?: number | null;
+        isDeleted?: boolean;
+    }
+    const [variants, setVariants] = useState<Variant[]>([]);
 
     // Fetch initial data
     useEffect(() => {
         const fetchData = async () => {
             const supabase = createClient();
 
-            // 1. Fetch Material
-            const { data: material, error: matError } = await supabase
-                .from('materials')
-                .select('*')
-                .eq('id', materialId)
+            // 1. Fetch Model with Variants
+            const { data: model, error: modelError } = await supabase
+                .from('product_models')
+                .select('*, materials(*)') // Fetch linked materials
+                .eq('id', modelId)
                 .single();
 
-            if (matError) {
-                setError('材料情報の取得に失敗しました');
+            if (modelError) {
+                console.error(modelError);
+                setError('製品モデルの取得に失敗しました');
                 setFetching(false);
                 return;
             }
 
-            if (material) {
-                setCategory(material.category);
-                setSize(material.size);
-                setName(material.name);
-                setUnitPrice(material.unit_price);
-                setUnit(material.unit || '');
-                setConnectionType(material.connection_type || '');
-                setDrawingMasterId(material.drawing_master_id?.toString() || '');
+            if (model) {
+                setCategory(model.category);
+                setName(model.name);
+                // Use family ID
+                setDrawingFamilyId(model.drawing_family_id?.toString() || '');
+
+                // Map materials to variants
+                setVariants(model.materials.map((m: any) => ({
+                    id: m.id,
+                    size: m.size || '',
+                    unit_price: m.unit_price || 0,
+                    drawing_master_id: m.drawing_master_id
+                })));
             }
 
-            // 2. Fetch Drawing Masters
-            const { data: masters } = await supabase
-                .from('drawing_masters')
-                .select('id, name')
+            // 2. Fetch Drawing Families and Masters
+            const { data: families } = await supabase
+                .from('drawing_families')
+                .select('id, name, shape_type')
                 .order('name');
 
+            if (families) setDrawingFamilies(families);
+
+            const { data: masters } = await supabase.from('drawing_masters').select('id, name').order('name');
             if (masters) setDrawingMasters(masters);
 
             setFetching(false);
         };
 
         fetchData();
-    }, [materialId]);
+    }, [modelId]);
 
-    // Auto-generate name effect - ONLY if user interacts with shapeType logic
-    // We don't want to overwrite existing names unless requested.
-    // However, user asked for "conformance". 
-    // Let's allow updating the name if ShapeType is selected.
-    useEffect(() => {
-        const shapeLabel = shapeTypeLabels[shapeType] || '';
-        if (category && shapeLabel && size) {
-            setName(`${category} ${shapeLabel} ${size}`);
+    const handleAddVariant = () => {
+        setVariants([...variants, { size: '', unit_price: 0, drawing_master_id: null }]);
+    };
+
+    const handleUpdateVariant = (index: number, field: keyof Variant, value: any) => {
+        const newVariants = [...variants];
+        newVariants[index] = { ...newVariants[index], [field]: value };
+        setVariants(newVariants);
+    };
+
+    const handleRemoveVariant = (index: number) => {
+        const newVariants = [...variants];
+        if (newVariants[index].id) {
+            // Mark for deletion if it exists in DB
+            newVariants[index].isDeleted = true;
+        } else {
+            // Remove directly if it's new
+            newVariants.splice(index, 1);
         }
-    }, [category, size, shapeType]);
-
+        setVariants(newVariants);
+    };
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setLoading(true);
         setError(null);
 
-        const supabase = createClient();
-        const payload: any = {
+        // Prepare Input
+        const input = {
             category,
-            name, // Use state name
-            size,
-            unit_price: unitPrice,
-            unit,
-            connection_type: connectionType
+            name,
+            drawing_family_id: drawingFamilyId || null, // Pass string ID
+            variants: variants.map(v => ({
+                id: v.id,
+                size: v.size,
+                unit_price: v.unit_price,
+                drawing_master_id: v.drawing_master_id,
+                isDeleted: v.isDeleted
+            }))
         };
 
-        if (drawingMasterId) {
-            payload.drawing_master_id = parseInt(drawingMasterId);
-        } else {
-            payload.drawing_master_id = null;
-        }
+        try {
+            const result = await updateProductModel(modelId, input); // Pass string ID
 
-        const { error: updateError } = await supabase
-            .from('materials')
-            .update(payload)
-            .eq('id', materialId);
+            if (!result.success) {
+                setError(result.error || '更新に失敗しました');
+                setLoading(false);
+                return;
+            }
 
-        if (updateError) {
-            setError(updateError.message);
-            setLoading(false);
-        } else {
             router.push('/materials');
             router.refresh();
+        } catch (e: any) {
+            setError('システムエラー: ' + e.message);
+            setLoading(false);
         }
     };
 
@@ -144,35 +156,57 @@ export default function EditMaterialPage({
             <Header />
             <main className="flex-1 container py-8">
                 <div className="mb-6">
-                    <Link
-                        href="/materials"
-                        className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900 mb-4"
-                    >
-                        <ChevronLeft className="w-4 h-4 mr-1" />
-                        一覧に戻る
-                    </Link>
-                    <h1 className="text-3xl font-bold tracking-tight">材料編集</h1>
+                    <div className="flex items-center justify-between mb-4">
+                        <Link
+                            href="/materials"
+                            className="inline-flex items-center text-sm text-gray-500 hover:text-gray-900"
+                        >
+                            <ChevronLeft className="w-4 h-4 mr-1" />
+                            一覧に戻る
+                        </Link>
+                        <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={async () => {
+                                if (!confirm('この製品モデルとすべてのバリエーションを削除しますか？\nこの操作は取り消せません。')) return;
+
+                                const result = await deleteProductModel(modelId);
+                                if (!result.success) {
+                                    alert('削除に失敗しました: ' + result.error);
+                                } else {
+                                    router.push('/materials');
+                                    router.refresh();
+                                }
+                            }}
+                        >
+                            <Trash2 className="w-4 h-4 mr-2" />
+                            モデル削除
+                        </Button>
+                    </div>
+                    <h1 className="text-3xl font-bold tracking-tight">製品モデル編集 (Product Model)</h1>
                 </div>
 
-                <div className="max-w-2xl border rounded-lg p-8 bg-card text-card-foreground">
+                <div className="max-w-4xl border rounded-lg p-8 bg-card text-card-foreground">
                     {error && (
                         <div className="mb-4 p-4 bg-destructive/10 text-destructive rounded-md">
                             {error}
                         </div>
                     )}
 
-                    <form onSubmit={handleSubmit} className="space-y-6">
-                        <div className="grid grid-cols-2 gap-4">
+                    <form onSubmit={handleSubmit} className="space-y-8">
+                        {/* Parent Model Section */}
+                        <div className="grid grid-cols-2 gap-6 p-4 bg-gray-50 rounded-md border">
+                            <h2 className="col-span-2 text-lg font-semibold mb-2">共通情報</h2>
                             <div className="space-y-2">
                                 <label htmlFor="category" className="text-sm font-medium leading-none">
                                     種類 (Category)
                                 </label>
                                 <select
                                     id="category"
-                                    name="category"
                                     value={category}
                                     onChange={(e) => setCategory(e.target.value)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                    required
                                 >
                                     <option value="">選択してください</option>
                                     <option value="HIVP">HIVP</option>
@@ -184,142 +218,122 @@ export default function EditMaterialPage({
                                 </select>
                             </div>
                             <div className="space-y-2">
-                                <label htmlFor="size" className="text-sm font-medium leading-none">
-                                    サイズ・規格 (Size)
+                                <label htmlFor="name" className="text-sm font-medium leading-none">
+                                    品名 (Model Name)
                                 </label>
                                 <input
-                                    id="size"
-                                    name="size"
+                                    id="name"
                                     type="text"
-                                    value={size}
-                                    onChange={(e) => setSize(e.target.value)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                    required
                                 />
+                            </div>
+                            <div className="col-span-2 space-y-2">
+                                <label htmlFor="drawing_family" className="text-sm font-medium leading-none">
+                                    作図マスタ (Drawing Family)
+                                </label>
+                                <select
+                                    id="drawing_family"
+                                    value={drawingFamilyId}
+                                    onChange={(e) => setDrawingFamilyId(e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                >
+                                    <option value="">設定なし (標準描画)</option>
+                                    {drawingFamilies.map((fam) => (
+                                        <option key={fam.id} value={fam.id}>
+                                            {fam.name} ({fam.shape_type})
+                                        </option>
+                                    ))}
+                                </select>
+                                <p className="text-xs text-muted-foreground">
+                                    ※ 選択すると、この系列の作図データが使用されます。(サイズ一致または共通データ)
+                                </p>
                             </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <label htmlFor="shape_type_dummy" className="text-sm font-medium leading-none">
-                                形状 (名称更新用: 任意)
-                            </label>
-                            <select
-                                id="shape_type_dummy"
-                                value={shapeType}
-                                onChange={(e) => setShapeType(e.target.value)}
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                <option value="">(変更しない)</option>
-                                {Object.entries(shapeTypeLabels).map(([key, label]) => (
-                                    <option key={key} value={key}>{label} ({key})</option>
-                                ))}
-                            </select>
-                            <p className="text-xs text-muted-foreground">
-                                ※ここを選択すると、品名が「種類 + 形状 + サイズ」で上書きされます。
-                            </p>
+                        {/* Variants Section */}
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-lg font-semibold">バリエーション (Variants)</h2>
+                                <Button type="button" variant="outline" size="sm" onClick={handleAddVariant}>
+                                    <Plus className="w-4 h-4 mr-2" />
+                                    サイズを追加
+                                </Button>
+                            </div>
+
+                            <div className="border rounded-md divide-y">
+                                <div className="grid grid-cols-12 gap-4 p-3 bg-gray-100 text-sm font-medium">
+                                    <div className="col-span-3">サイズ・規格 (Size)</div>
+                                    <div className="col-span-3">単価 (Price)</div>
+                                    <div className="col-span-4">個別作図 (Drawing Override)</div>
+                                    <div className="col-span-2 text-center">削除</div>
+                                </div>
+
+                                {variants.map((variant, index) => {
+                                    if (variant.isDeleted) return null; // Hide deleted
+                                    return (
+                                        <div key={index} className="grid grid-cols-12 gap-4 p-3 items-center">
+                                            <div className="col-span-3">
+                                                <input
+                                                    type="text"
+                                                    value={variant.size}
+                                                    onChange={(e) => handleUpdateVariant(index, 'size', e.target.value)}
+                                                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                                                    placeholder="例: Φ13"
+                                                />
+                                            </div>
+                                            <div className="col-span-3">
+                                                <input
+                                                    type="number"
+                                                    value={variant.unit_price}
+                                                    onChange={(e) => handleUpdateVariant(index, 'unit_price', parseInt(e.target.value))}
+                                                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                                                    placeholder="0"
+                                                />
+                                            </div>
+                                            <div className="col-span-4">
+                                                <select
+                                                    value={variant.drawing_master_id || ''}
+                                                    onChange={(e) => handleUpdateVariant(index, 'drawing_master_id', e.target.value ? parseInt(e.target.value) : null)}
+                                                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                                                >
+                                                    <option value="">（モデル設定に従う）</option>
+                                                    {drawingMasters.map((dm) => (
+                                                        <option key={dm.id} value={dm.id}>
+                                                            {dm.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="col-span-2 flex justify-center">
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => handleRemoveVariant(index)}
+                                                    className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {variants.filter(v => !v.isDeleted).length === 0 && (
+                                    <div className="p-8 text-center text-gray-500 text-sm">
+                                        登録されたバリエーションはありません
+                                    </div>
+                                )}
+                            </div>
                         </div>
 
-                        <div className="space-y-2">
-                            <label htmlFor="name" className="text-sm font-medium leading-none">
-                                品名 (Name)
-                            </label>
-                            <input
-                                id="name"
-                                name="name"
-                                type="text"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                required
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label htmlFor="drawing_master_id" className="text-sm font-medium leading-none">
-                                作図マスタ (任意)
-                            </label>
-                            <select
-                                id="drawing_master_id"
-                                name="drawing_master_id"
-                                value={drawingMasterId}
-                                onChange={(e) => setDrawingMasterId(e.target.value)}
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                            >
-                                <option value="">選択なし</option>
-                                {drawingMasters.map((master) => (
-                                    <option key={master.id} value={master.id}>
-                                        {master.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="space-y-2">
-                            <label htmlFor="unit_price" className="text-sm font-medium leading-none">
-                                単価 (円)
-                            </label>
-                            <input
-                                id="unit_price"
-                                name="unit_price"
-                                type="number"
-                                min="0"
-                                value={unitPrice}
-                                onChange={(e) => setUnitPrice(parseInt(e.target.value))}
-                                required
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label htmlFor="unit" className="text-sm font-medium leading-none">
-                                単位 (任意)
-                            </label>
-                            <input
-                                id="unit"
-                                name="unit"
-                                type="text"
-                                value={unit}
-                                onChange={(e) => setUnit(e.target.value)}
-                                placeholder="例: m, 本, 個, w"
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                            />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label htmlFor="connection_type" className="text-sm font-medium leading-none">
-                                接続タイプ (任意)
-                            </label>
-                            <input
-                                id="connection_type"
-                                name="connection_type"
-                                type="text"
-                                value={connectionType}
-                                onChange={(e) => setConnectionType(e.target.value)}
-                                placeholder="例: Male, Female"
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                            />
-                        </div>
-
-                        <div className="pt-4 flex gap-4">
-                            <Button type="button" variant="destructive" disabled={loading} onClick={async () => {
-                                if (!window.confirm('本当に削除しますか？この操作は取り消せません。')) return;
-
-                                setLoading(true);
-                                const result = await deleteMaterial(Number(materialId));
-
-                                if (!result.success) {
-                                    setError(result.error || '削除に失敗しました');
-                                    setLoading(false);
-                                } else {
-                                    // Navigate away after successful deletion
-                                    router.push('/materials');
-                                    router.refresh();
-                                }
-                            }}>
-                                <Trash2 className="w-4 h-4 mr-2" />
-                                削除する
-                            </Button>
-                            <Button type="submit" disabled={loading} className="flex-1">
-                                {loading ? '更新中...' : '更新する'}
+                        <div className="pt-6 border-t flex justify-end">
+                            <Button type="submit" disabled={loading} size="lg">
+                                <Save className="w-4 h-4 mr-2" />
+                                {loading ? '保存中...' : '変更を保存する'}
                             </Button>
                         </div>
                     </form>

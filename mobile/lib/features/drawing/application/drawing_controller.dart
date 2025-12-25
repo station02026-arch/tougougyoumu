@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
+import 'dart:async'; // Added
 import '../domain/drawing_element.dart';
 import '../domain/connection_point.dart'; // Added
 import '../data/drawing_repository.dart';
@@ -13,9 +14,24 @@ part 'drawing_controller.g.dart';
 
 @riverpod
 class DrawingController extends _$DrawingController {
+  Timer? _saveDebouncer;
+
   @override
   DrawingState build() {
     return const DrawingState();
+  }
+
+  Future<void> loadDrawing(String projectId) async {
+    try {
+      final repository = ref.read(drawingRepositoryProvider);
+      final elements = await repository.fetchDrawing(projectId);
+      state = state.copyWith(
+        elements: elements,
+        drawingDirection: elements.isNotEmpty ? DrawingDirection.leftToRight : null,
+      );
+    } catch (e) {
+      debugPrint('Failed to load drawing: $e');
+    }
   }
 
   void setDirection(DrawingDirection direction) {
@@ -29,7 +45,19 @@ class DrawingController extends _$DrawingController {
   }
 
   void selectCategory(String category) {
-    state = state.copyWith(selectedCategory: category);
+    bool nextExisting = state.isExistingMode;
+    if (category == '量水器') {
+        nextExisting = true;
+    } else if (state.selectedCategory == '量水器') {
+        // Leaving Water Meter category, return to New mode
+        nextExisting = false;
+    }
+
+    state = state.copyWith(
+        selectedCategory: category, 
+        selectedPart: null,
+        isExistingMode: nextExisting,
+    );
     _autoUpdateGhost();
   }
 
@@ -81,21 +109,36 @@ class DrawingController extends _$DrawingController {
         final type = _deriveType(part);
         if (type == 'elbow') {
             double newBend = (state.currentBend + 45) % 360;
-            state = state.copyWith(currentBend: newBend);
+            state = state.copyWith(
+                currentBend: newBend,
+                isExistingMode: part.category == '量水器' ? true : state.isExistingMode,
+            );
             print('DEBUG: Tapped Elbow Button again. Next Bend: $newBend');
         } else if (type == 'tee') { // If same tee is selected, rotate its branch
             double newBend = (state.currentBend + 45) % 360; // Rotate by 45 degrees for tee
-            state = state.copyWith(currentBend: newBend);
+            state = state.copyWith(
+                currentBend: newBend,
+                isExistingMode: part.category == '量水器' ? true : state.isExistingMode,
+            );
             print('DEBUG: Tapped Tee Button again. Next Bend: $newBend');
         }
     } else {
         // New part selection, reset bend
         // Default Bend: Elbow=-90 (Up), Tee=-90 (Up)
+        bool nextExisting = state.isExistingMode;
+        if (part.category == '量水器') {
+            nextExisting = true;
+        } else if (state.selectedPart?.category == '量水器') {
+            // Picking something else when a meter was selected
+            nextExisting = false;
+        }
+
         state = state.copyWith(
             selectedPart: part, 
             currentBend: -90.0,
             selectedSize: normalizeSize(part.size), // Sync size
             selectedCategory: part.category, // Sync category
+            isExistingMode: nextExisting,
         );
     }
     _autoUpdateGhost();
@@ -106,7 +149,7 @@ class DrawingController extends _$DrawingController {
     _autoUpdateGhost();
   }
 
-  void undo() {
+  void undo(List<MaterialMaster>? allMaterials) {
     if (state.elements.isEmpty) return;
 
     final newElements = List<DrawingElement>.from(state.elements);
@@ -132,16 +175,24 @@ class DrawingController extends _$DrawingController {
     state = state.copyWith(
         elements: newElements,
         lastElementId: lastId,
-        activeConnectionPoint: null // Will be updated below
+        activeConnectionPoint: activePoint // Temporarily null
     );
     
     if (newElements.isNotEmpty) {
-        _recalculateActivePointForLastElement(newElements.last); // This updates activeConnectionPoint in state
+      _recalculateActivePointForLastElement(newElements.last);
+    } else {
+       // Reset if no elements left
+       state = state.copyWith(activeConnectionPoint: null, ghostPosition: null);
     }
-    _syncSelectedSizeWithActivePoint();
-
+    
+    // Auto-Select compatible part to restore "Placement Focus"
+    if (allMaterials != null) {
+        syncSelection(allMaterials);
+    }
+    
     _autoUpdateGhost();
   }
+
 
   // New: Auto-calculate ghost position based on active connection
   void _autoUpdateGhost() {
@@ -216,10 +267,79 @@ class DrawingController extends _$DrawingController {
   }
 
   // Legacy/Manual update ignored or redirected?
-  void updateGhostPosition(Offset? position) {
-     // In sequential mode, we ignore manual dragging for placement.
-     // We only update if it acts as a trigger, calling auto logic.
-     _autoUpdateGhost();
+  void updateGhostPosition(Offset? position, {List<MaterialMaster>? allMaterials}) {
+    if (position == null) {
+      state = state.copyWith(ghostPosition: null);
+      return;
+    }
+
+    final type = state.selectedPart != null ? _deriveType(state.selectedPart!) : null;
+    
+    // Special Flow for MC Union: Snap to Pipe and Auto-Select Size
+    if (type == 'mc_union') {
+      DrawingElement? targetPipe;
+      double minDist = 30.0; // Distance threshold for scanning pipes
+      
+      for (final el in state.elements) {
+        if (el.type != 'pipe') continue;
+        
+        // Local coordinates relative to pipe
+        final dx = position.dx - el.x;
+        final dy = position.dy - el.y;
+        final rad = el.rotation * math.pi / 180.0;
+        
+        final localX = dx * math.cos(-rad) - dy * math.sin(-rad);
+        final localY = dx * math.sin(-rad) + dy * math.cos(-rad);
+        
+        final len = (el.properties['length'] as num?)?.toDouble() ?? 1000.0;
+        final halfLen = (len / 10.0) / 2.0;
+
+        // Check if cursor is within pipe's longitudinal range and close to axis
+        if (localX.abs() <= halfLen + 5 && localY.abs() <= 20.0) {
+          if (localY.abs() < minDist) {
+            minDist = localY.abs();
+            targetPipe = el;
+          }
+        }
+      }
+
+      if (targetPipe != null) {
+        final pipeSize = targetPipe.properties['size'] as String?;
+        if (pipeSize != null && allMaterials != null) {
+          final normalizedSize = normalizeSize(pipeSize);
+          if (state.selectedSize != normalizedSize) {
+            // Find MC Union material of matching size
+            final matching = allMaterials.cast<MaterialMaster?>().firstWhere(
+                (m) => m!.name.contains('MCユニオン') && normalizeSize(m.size) == normalizedSize,
+                orElse: () => null
+            );
+            if (matching != null) {
+               state = state.copyWith(
+                 selectedSize: normalizedSize,
+                 selectedPart: matching,
+               );
+            }
+          }
+        }
+
+        // Snap Ghost to Pipe Axis
+        final rad = targetPipe.rotation * math.pi / 180.0;
+        final dx = position.dx - targetPipe.x;
+        final dy = position.dy - targetPipe.y;
+        final progress = dx * math.cos(-rad) - dy * math.sin(-rad);
+        
+        final snappedX = targetPipe.x + progress * math.cos(rad);
+        final snappedY = targetPipe.y + progress * math.sin(rad);
+
+        state = state.copyWith(
+          ghostPosition: Offset(snappedX, snappedY),
+          currentRotation: targetPipe.rotation,
+        );
+        return;
+      }
+    }
+
+    _autoUpdateGhost();
   }
   
   void placeElement(List<MaterialMaster> allMaterials) {
@@ -228,6 +348,9 @@ class DrawingController extends _$DrawingController {
     final part = state.selectedPart!;
     final typeBase = _deriveType(part); 
     
+    // Auto-Label Calculation
+    final labelOffset = _calculateAutoLabelPosition(state.ghostPosition!.dx, state.ghostPosition!.dy, state.elements);
+
     // Create new element
     final newElement = DrawingElement(
       id: const Uuid().v4(),
@@ -235,15 +358,27 @@ class DrawingController extends _$DrawingController {
       x: state.ghostPosition!.dx,
       y: state.ghostPosition!.dy,
       rotation: state.currentRotation,
+      materialMasterId: part.id, 
+      isExisting: state.isExistingMode,
+      
+      // Auto-Label Properties
+      // Auto-Label Properties
+      labelX: typeBase == 'pipe' 
+          ? (math.cos((state.currentRotation + 90) * math.pi / 180.0) * 15.0) 
+          : labelOffset.dx,
+      labelY: typeBase == 'pipe' 
+          ? (math.sin((state.currentRotation + 90) * math.pi / 180.0) * 15.0) 
+          : labelOffset.dy,
+      labelText: typeBase == 'pipe' ? (state.selectedLength?.toInt().toString() ?? '1000') : null,
+
       properties: {
         'category': state.selectedCategory,
         'size': state.selectedSize,
-        'material_id': part.id,
         'name': part.name,
         'length': state.selectedLength,
         'shape_data': part.shapeData,
         'connection_rules': part.connectionRules,
-        'bend': state.currentBend, // Save current bend state
+        'bend': state.currentBend, 
       },
     );
 
@@ -291,18 +426,159 @@ class DrawingController extends _$DrawingController {
        nextActive = ConnectionPoint(globalPos, rawExit.gender, typeStr: rawExit.typeStr, size: rawExit.size, angle: globalAngle);
     } 
 
+    // 3. Update State
+    
+    // [Auto-Jump Logic]
+    List<ConnectionPoint> newQueue = List.from(state.unresolvedBranches);
+    
+    // A. Enqueue Branch if Tee
+    if (typeBase == 'tee' && rawPoints.length > 2) {
+        // Assuming P2 (Index 2) is the Branch
+        final rawBranch = rawPoints[2];
+        final rotatedBranch = _rotatePoint(rawBranch, state.currentRotation);
+        final globalPos = state.ghostPosition! + rotatedBranch.position;
+        final globalAngle = (rawBranch.angle + state.currentRotation) % 360;
+        
+        final branchPoint = ConnectionPoint(globalPos, rawBranch.gender, typeStr: rawBranch.typeStr, size: rawBranch.size, angle: globalAngle);
+        newQueue.add(branchPoint);
+        print('DEBUG: Enqueued Tee Branch. Queue size: ${newQueue.length}');
+    }
+
+    // Auto-update Active Point
+    var nextLastRegular = state.lastRegularConnectionPoint;
+
+    if (typeBase == 'mc_union') {
+        // Sleeve placed. Revert to main line.
+        if (state.lastRegularConnectionPoint != null) {
+            nextActive = state.lastRegularConnectionPoint;
+            nextLastRegular = null;
+        }
+    }
+
     state = state.copyWith(
       elements: [...state.elements, newElement],
-      lastElementId: newElement.id,
-      activeConnectionPoint: nextActive,
+      lastElementId: typeBase == 'mc_union' ? state.lastElementId : newElement.id, // Don't update lastId for sleeves
+      activeConnectionPoint: nextActive, // This might be overwritten below if we jump
+      lastRegularConnectionPoint: nextLastRegular,
       ghostPosition: null, // Reset ghost after placement
+      selectedPart: null, // [User Request] Disable continuous placement
+      unresolvedBranches: newQueue,
     );
 
-    // Auto-update Selected Size/Category/Part to match the NEWLY set Active Point
+    // Dynamic Rebalancing: Check if new element covered any existing labels
+    _rebalanceLabels(state.elements);
+
+    // [Auto-Jump Logic]
+    // B. Auto-Jump if Cap (End of Line)
+    if (typeBase == 'cap') {
+       jumpToNextBranch(); // This will update state again if queue is not empty
+    }
+    
+    // [User Request] Auto-Revert to New Mode after placing Water Meter
+    if (typeBase == 'meter' || typeBase == 'eras_meter' || part.category == '量水器') {
+        state = state.copyWith(
+            isExistingMode: false,
+            selectedCategory: state.selectedCategory == '量水器' ? '配管パーツ' : state.selectedCategory,
+            selectedPart: null,
+        );
+    }
+
+    // --- NEW: REDUCING FITTINGS AUTO-SWITCH ---
+    // If we just placed a reducer (AxB), switch active size to the OUTPUT size.
+    // 1. Check if we have a valid Next Active Point (the Exit Port)
+    if (nextActive != null) {
+        final nextSize = nextActive.size;
+        
+        // Only trigger switch if:
+        // A. Valid output size exists
+        // B. Output size is different from current Global Size
+        // C. Output size is NOT null (which would mean ambiguous)
+        if (nextSize != null && nextSize != state.selectedSize) {
+            print('DEBUG: Auto-Switching Size from ${state.selectedSize} to $nextSize');
+            state = state.copyWith(
+                selectedSize: nextSize,
+                isReducingMode: false, // Auto-revert to "Normal" mode as next pipe will be normal size
+            );
+        }
+    }
+    // ------------------------------------------
+
+    // Auto-update Selected Size/Category/Part to match the NEWLY set Active Point (or Jumped Point)
     syncSelection(allMaterials);
     
     // Immediately update ghost for the *next* step
     _autoUpdateGhost();
+  }
+
+  void toggleExistingMode() {
+      state = state.copyWith(isExistingMode: !state.isExistingMode);
+  }
+
+  void toggleReducingMode(List<MaterialMaster> allMaterials) {
+      final newMode = !state.isReducingMode;
+      
+      String? nextSize = state.selectedSize;
+      
+      // Filter sizes relevant to the current category and NEW mode
+      final candidates = allMaterials
+          .where((m) => m.category == state.selectedCategory)
+          .map((m) => m.size)
+          .toSet()
+          .toList();
+          
+      // Sort logic (Simple numeric-ish sort)
+      candidates.sort((a, b) {
+          // Normalize (remove x and just compare primary) for simple check
+          final nA = normalizeSize(a.split('x')[0]);
+          final nB = normalizeSize(b.split('x')[0]);
+          // Try parse int
+          final iA = int.tryParse(nA) ?? 999;
+          final iB = int.tryParse(nB) ?? 999;
+          return iA.compareTo(iB); 
+      });
+
+      final validSizes = candidates.where((s) {
+          final hasX = s.contains('x');
+          if (newMode) return hasX; // Reducing
+          return !hasX; // Normal
+      }).toList();
+      
+      // If current size is NOT in valid list, pick the first one
+      if (!validSizes.contains(state.selectedSize)) {
+          if (validSizes.isNotEmpty) {
+              nextSize = validSizes.first;
+          } else {
+              // nextSize = null; // Error: selectedSize is non-nullable
+              nextSize = state.selectedSize; // Fallback to current if no valid option
+          }
+      }
+
+      state = state.copyWith(
+          isReducingMode: newMode,
+          selectedSize: nextSize!, // Safe because initialized with non-null and fallback is non-null
+          selectedPart: null // Reset part selection to avoid invalid "Pipe in Reducing Mode" state
+      );
+  }
+
+  // New: Public Method to Jump to next branch
+  void jumpToNextBranch() {
+      if (state.unresolvedBranches.isEmpty) return;
+      
+      final nextBranch = state.unresolvedBranches.first;
+      final remaining = state.unresolvedBranches.sublist(1);
+      
+      state = state.copyWith(
+          activeConnectionPoint: nextBranch,
+          unresolvedBranches: remaining,
+          // Reset interaction states
+          selectedPart: null,
+          ghostPosition: null,
+          lastElementId: null, // Detach from the Cap we just placed
+      );
+      
+      print('DEBUG: Jumped to Branch. Remaining: ${remaining.length}');
+      // We might want to notify UI showing a Snackbar? 
+      // Controller shouldn't do UI directly, but state change is enough for now.
   }
 
   // --- Helpers ---
@@ -316,9 +592,13 @@ class DrawingController extends _$DrawingController {
          return 'eras_male';
      }
 
+     if (part.name.contains('シモク') || lowerName.contains('shimoku') || lowerName.contains('simoku')) return 'shimoku';
+     if (part.name.contains('MCユニオン') || lowerName.contains('mc union')) return 'mc_union';
+
      if (part.connectionRules['shape_type'] != null) return part.connectionRules['shape_type'];
      
      // Specific Shapes First
+     if (part.name.contains('止水') || part.name.contains('Stop Valve')) return 'stop_valve';
      if (part.name.contains('ソケット') || part.name.contains('Socket')) return 'socket';
      if (part.name.contains('エルボ') || part.name.contains('Elbow')) return 'elbow';
      if (part.name.contains('チーズ') || part.name.contains('Tee')) return 'tee';
@@ -347,9 +627,26 @@ class DrawingController extends _$DrawingController {
   }
 
   // 1. Get Connection Points (Dynamic from JSON or fallback)
-  List<ConnectionPoint> _getPointsFromRulesOrType(dynamic rules, String type, double rotation, {double? length, Map<String, dynamic>? properties}) {
-       final List<ConnectionPoint> localPoints = [];
+  List<ConnectionPoint> _getPointsFromRulesOrType(dynamic rules, String type, double rotation, {double? length,      Map<String, dynamic> properties = const {}
+  }) {
+      final List<ConnectionPoint> localPoints = [];
        
+       // --- NEW: REDUCING FITTINGS SIZE PARSING ---
+       String? primarySize;
+       String? secondarySize;
+       final rawSize = properties['size'] as String?;
+       if (rawSize != null && rawSize.contains('x')) {
+           final parts = rawSize.split('x');
+           if (parts.length >= 2) {
+               primarySize = parts[0];
+               secondarySize = parts[1];
+           }
+       } else {
+           primarySize = rawSize;
+           secondarySize = rawSize;
+       }
+       // -------------------------------------------
+
        // If rules has explicit ports definitions, use them IF they have geometry!
        bool usedExplicitPorts = false;
        if (rules != null && rules is Map && rules.containsKey('ports')) {
@@ -360,18 +657,37 @@ class DrawingController extends _$DrawingController {
               hasGeometry = true;
           }
 
+          // [FIX] Ignore DB geometry for dynamic shapes (Elbow/Tee) to force internal logic
+          // Internal logic handles 'bend' rotation and matches Painter dimensions better.
+          if ((type == 'elbow' || type == 'tee' || type == 'stop_valve')) {
+              hasGeometry = false;
+              // print('DEBUG: Ignoring DB geometry for $type to use dynamic logic.');
+          }
+
           if (hasGeometry) {
+              usedExplicitPorts = true;
               for (var p in ports) {
                   if (p is Map) {
                       // Position
                       final posList = p['position'] as List?;
                       double dx = 0;
                       double dy = 0;
+                      
                       if (posList != null && posList.length >= 2) {
                           dx = double.tryParse(posList[0].toString()) ?? 0.0;
                           dy = double.tryParse(posList[1].toString()) ?? 0.0;
+                          
+                          // [PIPE SCALING FIX]
+                          // If type is pipe and we have a length, treat small values (<=1.0) as ratios
+                          // Painter uses length/10 for pixels. Matches DrawingPainter line 988.
+                          if (type == 'pipe' && length != null && dx.abs() <= 1.0 && dx != 0) {
+                              dx = dx * (length / 10.0);
+                              // print('DEBUG: Scaled Pipe Port X to $dx (Base: ${posList[0]}, Length: $length/10)');
+                          } else if (type == 'stop_valve') {
+                              dx = dx * 25.0; // Scale [-1, 1] to [-25, 25]
+                          }
                       }
-
+                      
                       // Orientation (Angle or Direction Vector)
                       double pAngle = 0;
                       if (p.containsKey('direction')) {
@@ -402,6 +718,17 @@ class DrawingController extends _$DrawingController {
           }
        }
        
+       // [SAFETY PATCH]
+       // If DB returned ports but they are all (0,0), force fallback.
+       if (usedExplicitPorts && localPoints.isNotEmpty && (type == 'socket' || type == 'elbow' || type == 'tee')) {
+           final isZero = localPoints.every((p) => p.position.dx == 0 && p.position.dy == 0);
+           if (isZero) {
+               print('DEBUG: Detected ZERO coordinates for $type! Forcing fallback.');
+               localPoints.clear();
+               usedExplicitPorts = false; 
+           }
+       }
+
        if (!usedExplicitPorts) {
           // Extract size
           String? size;
@@ -419,9 +746,11 @@ class DrawingController extends _$DrawingController {
              // Port 1 (Right end)
              localPoints.add(ConnectionPoint(Offset(halfLen, 0), 'male', typeStr: 'male', angle: 0, size: size));
              
-          } else if (type == 'socket') {
-             localPoints.add(ConnectionPoint(const Offset(-20, 0), 'female', typeStr: 'female', angle: 180, size: size));
-             localPoints.add(ConnectionPoint(const Offset(20, 0), 'female', typeStr: 'female', angle: 0, size: size));
+          } else if (type == 'socket' || type == 'reducing_socket') {
+             // For Reducing Socket, assume P0 is primary, P1 is secondary.
+             // If type is standard socket, both are primarySize (which is main size).
+             localPoints.add(ConnectionPoint(const Offset(-20, 0), 'female', typeStr: 'female', angle: 180, size: primarySize));
+             localPoints.add(ConnectionPoint(const Offset(20, 0), 'female', typeStr: 'female', angle: 0, size: secondarySize));
              
           } else if (type == 'elbow') {
              // Dynamic Elbow Logic:
@@ -465,6 +794,13 @@ class DrawingController extends _$DrawingController {
              
              // Right: Parallel Female (gfemale) at +21 (Deep inside box)
              localPoints.add(ConnectionPoint(const Offset(21, 0), 'female', typeStr: 'gfemale', angle: 0, size: size));
+          } else if (type == 'stop_valve') {
+             // Stop Valve (Parallel Male x Parallel Male)
+             // Symmetrical.
+             // Left: Male Thread (-25)
+             localPoints.add(ConnectionPoint(const Offset(-25, 0), 'male', typeStr: 'gmale', angle: 180, size: size));
+             // Right: Male Thread (+25)
+             localPoints.add(ConnectionPoint(const Offset(25, 0), 'male', typeStr: 'gmale', angle: 0, size: size));
           } else if (type == 'tee') {
              // Port 0 (Left/Entry) - Fixed
              // Updated to 20 to match visual width (40) and prevent overlap
@@ -501,6 +837,12 @@ class DrawingController extends _$DrawingController {
              // Updated CP to 16 to match shorter visual
              localPoints.add(ConnectionPoint(const Offset(-20, 0), 'male', typeStr: 'male', angle: 180, size: size));
              localPoints.add(ConnectionPoint(const Offset(16, 0), 'female', typeStr: 'gfemale', angle: 0, size: size));
+          } else if (type == 'shimoku') {
+             // Shimoku: Eras Female minus middle Nut. Joined.
+             // P1: Female (Right, shifted deep to -4 for 10mm insertion into 12mm cup)
+             // Visual (-6 to 6). CP at -4. Thread (Length 10) will go -4 to 6. Fits perfectly.
+             localPoints.add(ConnectionPoint(const Offset(-20, 0), 'male', typeStr: 'male', angle: 180, size: size));
+             localPoints.add(ConnectionPoint(const Offset(-4, 0), 'female', typeStr: 'gfemale', angle: 0, size: size));
           } else if (type == 'eras_meter') {
              // Eras Meter: Pipe Male -> Nut -> Thin -> Parallel Female (longer)
              // CP at 12 (Base of thread) to allow overlap with Male Thread (Visual ends at 22)
@@ -562,6 +904,15 @@ class DrawingController extends _$DrawingController {
       
       final s1 = normalizeSize(targetSize);
       final s2 = normalizeSize(sizeCandidate);
+      
+      // Support Reducing Fittings (AxB)
+      if (s2.contains('x')) {
+          final parts = s2.split('x');
+          for (final p in parts) {
+               if (normalizeSize(p) == s1) return true;
+          }
+      }
+      
       return s1 == s2;
   }
 
@@ -653,9 +1004,66 @@ class DrawingController extends _$DrawingController {
   }
 
   void handleTap(Offset tapPos, List<MaterialMaster> allMaterials) {
-      // Find element at this position
-      // ... (Existing rotation logic) ...
-      for (final element in state.elements.reversed) {
+    // 1. Search for Pipe to trigger MC Union (Sleeve) flow
+    DrawingElement? targetPipe;
+    double minDist = 30.0;
+    
+    for (final el in state.elements) {
+        if (el.type != 'pipe') continue;
+        
+        final dx = tapPos.dx - el.x;
+        final dy = tapPos.dy - el.y;
+        final rad = el.rotation * math.pi / 180.0;
+        
+        final localX = dx * math.cos(-rad) - dy * math.sin(-rad);
+        final localY = dx * math.sin(-rad) + dy * math.cos(-rad);
+        
+        final len = (el.properties['length'] as num?)?.toDouble() ?? 1000.0;
+        final halfLen = (len / 10.0) / 2.0;
+
+        if (localX.abs() <= halfLen + 5 && localY.abs() <= 20.0) {
+            if (localY.abs() < minDist) {
+                minDist = localY.abs();
+                targetPipe = el;
+            }
+        }
+    }
+
+    if (targetPipe != null) {
+        final pipeSize = targetPipe.properties['size'] as String?;
+        if (pipeSize != null) {
+            final normalizedSize = normalizeSize(pipeSize);
+            // Search for MC Union in allMaterials
+            final mcUnion = allMaterials.cast<MaterialMaster?>().firstWhere(
+                (m) => (m!.name.contains('MCユニオン') || m.name.toLowerCase().contains('mc union')) && normalizeSize(m.size) == normalizedSize,
+                orElse: () => null
+            );
+            
+            if (mcUnion != null) {
+                // Determine snap position (same logic as ghost update)
+                final rad = targetPipe.rotation * math.pi / 180.0;
+                final dx = tapPos.dx - targetPipe.x;
+                final dy = tapPos.dy - targetPipe.y;
+                final progress = dx * math.cos(-rad) - dy * math.sin(-rad);
+                
+                final snappedX = targetPipe.x + progress * math.cos(rad);
+                final snappedY = targetPipe.y + progress * math.sin(rad);
+
+                state = state.copyWith(
+                    selectedPart: mcUnion,
+                    selectedSize: normalizedSize,
+                    lastRegularConnectionPoint: state.activeConnectionPoint ?? state.lastRegularConnectionPoint,
+                    activeConnectionPoint: null, // Clear active point while in sleeve mode
+                    ghostPosition: Offset(snappedX, snappedY),
+                    currentRotation: targetPipe.rotation,
+                );
+                return; // Handled
+            }
+        }
+    }
+
+    // 2. Existing rotation/tap logic
+    for (final element in state.elements.reversed) {
           final title = element.properties['name'] ?? '';
           final type = _deriveTypeFromName(title) == 'unknown' ? element.type : _deriveTypeFromName(title);
 
@@ -731,7 +1139,27 @@ class DrawingController extends _$DrawingController {
        );
        
        if (rawPoints.length > 1) {
-           final rawExit = rawPoints[1]; 
+           ConnectionPoint rawExit = rawPoints[1]; // Default (Legacy)
+
+           // Smart Detection for 2-port elements (Reversible Support)
+           if (rawPoints.length == 2 && state.elements.length > 1) {
+                final prev = state.elements[state.elements.length - 2];
+                final prevCenter = Offset(prev.x, prev.y);
+                final currentCenter = Offset(last.x, last.y);
+                
+                final p0Global = currentCenter + _rotatePoint(rawPoints[0], last.rotation).position;
+                final p1Global = currentCenter + _rotatePoint(rawPoints[1], last.rotation).position;
+                
+                final d0 = (p0Global - prevCenter).distance;
+                final d1 = (p1Global - prevCenter).distance;
+                
+                // Exit should be furthest from previous element
+                if (d0 > d1) {
+                    rawExit = rawPoints[0];
+                } else {
+                    rawExit = rawPoints[1];
+                }
+           }
            final rotatedExit = _rotatePoint(rawExit, last.rotation);
            
            final globalPos = Offset(last.x, last.y) + rotatedExit.position;
@@ -756,9 +1184,14 @@ class DrawingController extends _$DrawingController {
 
   String _deriveTypeFromName(String name) {
     // Specific Shape Checks FIRST
+    if (name.contains('MCユニオン') || name.contains('mc union')) return 'mc_union';
     if (name.contains('エルボ') || name.contains('Elbow')) return 'elbow';
     if (name.contains('チーズ') || name.contains('Tee')) return 'tee';
     if (name.contains('キャップ') || name.contains('Cap')) return 'cap';
+    
+    // Reducing Socket Check
+    if (name.contains('異径ソケット') || name.contains('Reducing Socket')) return 'reducing_socket';
+    
     if (name.contains('ソケット') || name.contains('Socket')) return 'socket';
     
     // Eras Check (Case Insensitive)
@@ -769,6 +1202,9 @@ class DrawingController extends _$DrawingController {
         return 'eras_male';
     }
     
+    // Stop Valve Check (Prioritized)
+    if (name.contains('止水') || name.contains('Stop Valve')) return 'stop_valve';
+
     // Valve Check
     if (name.contains('逆止付') || name.contains('バルブ') || lowerName.contains('valve')) return 'valve';
 
@@ -785,6 +1221,263 @@ class DrawingController extends _$DrawingController {
       projectId: projectId,
       elements: state.elements,
     );
+  }
+
+  // --- Auto-Label Logic ---
+  void updateLabelPosition(String elementId, Offset newLabelWorldPos) {
+      final idx = state.elements.indexWhere((e) => e.id == elementId);
+      if (idx == -1) return;
+      
+      final element = state.elements[idx];
+      // Convert World Pos back to Relative Offset
+      final newRelative = newLabelWorldPos - Offset(element.x, element.y);
+      
+      final updated = element.copyWith(labelX: newRelative.dx, labelY: newRelative.dy);
+      
+      final newElements = List<DrawingElement>.from(state.elements);
+      newElements[idx] = updated;
+      state = state.copyWith(elements: newElements);
+  }
+  
+  void updateLabelText(String elementId, String newText) {
+      final idx = state.elements.indexWhere((e) => e.id == elementId);
+      if (idx == -1) return;
+      
+      final element = state.elements[idx];
+      final updated = element.copyWith(labelText: newText);
+      
+      final newElements = List<DrawingElement>.from(state.elements);
+      newElements[idx] = updated;
+      state = state.copyWith(elements: newElements);
+  }
+
+  // --- Enhanced Auto-Label Logic ---
+  // Re-run label placement for ALL elements to resolve overlaps
+  // --- Enhanced Auto-Label Logic ---
+  
+  // Estimate dimensions. Approx 12px per char width, 20px height.
+  // Add margin!
+  Rect _estimateLabelRect(DrawingElement el) {
+      // Logic duplicated from Painter (roughly)
+      String text = el.labelText ?? '';
+      if (text.isEmpty) {
+           final rawName = el.properties['name'] ?? '';
+           final size = el.properties['size'] ?? '';
+           text = '$rawName $size';
+      }
+      
+      final width = text.length * 12.0 + 20.0; // Margin
+      final height = 30.0;
+      
+      // labelX/Y is relative to element.
+      // But rect should be relative to element Center + Offset?
+      // No, for Collision checking we need WORLD coordinates usually.
+      // But helper uses (elX, elY).
+      return Rect.fromCenter(center: Offset(0,0), width: width, height: height);
+  }
+
+  // Re-run label placement for ALL elements to resolve overlaps
+  // Iterative Solver
+  void _rebalanceLabels(List<DrawingElement> elements) {
+      final newElements = List<DrawingElement>.from(elements);
+      bool anyChanged = false;
+      
+      // Max iterations to solve chain reactions
+      int iterations = 0;
+      const maxIterations = 5;
+      
+      while (iterations < maxIterations) {
+          bool changedThisLoop = false;
+          
+          for (int i = 0; i < newElements.length; i++) {
+              final el = newElements[i];
+              if (el.labelX == null || el.labelY == null) continue;
+              
+              if (_checkLabelCollision(el.x, el.y, Offset(el.labelX!, el.labelY!), newElements, ignoreId: el.id, subjectElement: el)) {
+                  // Colliding! Find new spot.
+                  final newPos = _calculateAutoLabelPosition(el.x, el.y, newElements, ignoreId: el.id, subjectElement: el);
+                  if (newPos != Offset(el.labelX!, el.labelY!)) {
+                      newElements[i] = el.copyWith(labelX: newPos.dx, labelY: newPos.dy);
+                      changedThisLoop = true;
+                      anyChanged = true;
+                  }
+              }
+          }
+          
+          if (!changedThisLoop) break; // Stable
+          iterations++;
+      }
+      
+      if (anyChanged) {
+          state = state.copyWith(elements: newElements);
+      }
+  }
+
+  Offset _calculateAutoLabelPosition(double elX, double elY, List<DrawingElement> existingElements, {String? ignoreId, DrawingElement? subjectElement}) {
+    // 1. Standard Candidates
+    final candidates = [
+      const Offset(30, -30), // Top-Right (Preferred)
+      const Offset(-30, -30), // Top-Left
+      const Offset(30, 30),   // Bottom-Right
+      const Offset(-30, 30),  // Bottom-Left
+      const Offset(0, -50),   // Top
+      const Offset(0, 50),    // Bottom
+      const Offset(50, 0),    // Right
+      const Offset(-50, 0),   // Left
+    ];
+
+    for (final offset in candidates) {
+        if (!_checkLabelCollision(elX, elY, offset, existingElements, ignoreId: ignoreId, subjectElement: subjectElement)) {
+            return offset;
+        }
+    }
+    
+    // 2. Aggressive Expansion (Spiral out)
+    // If standard fail, try larger radii
+    for (double r = 60; r <= 150; r += 20) {
+        for (double angle = 0; angle < 360; angle += 45) {
+             final rad = angle * 3.14159 / 180;
+             final offset = Offset(math.cos(rad) * r, math.sin(rad) * r);
+             if (!_checkLabelCollision(elX, elY, offset, existingElements, ignoreId: ignoreId, subjectElement: subjectElement)) {
+                return offset;
+            }
+        }
+    }
+    
+    return candidates[0]; // Give up, return default
+  }
+
+  bool _checkLabelCollision(double elX, double elY, Offset labelOffset, List<DrawingElement> elements, {String? ignoreId, DrawingElement? subjectElement}) {
+      final labelCenter = Offset(elX, elY) + labelOffset;
+      
+      // Use dynamic size if possible
+      double width = 80;
+      double height = 30;
+      if (subjectElement != null) {
+          final r = _estimateLabelRect(subjectElement);
+          width = r.width;
+          height = r.height;
+      }
+      
+      final labelRect = Rect.fromCenter(center: labelCenter, width: width, height: height);
+      final myLineStart = Offset(elX, elY);
+      final myLineEnd = labelCenter;
+      final bool hasLeaderLine = subjectElement?.type != 'pipe'; // Pipes don't have lines
+
+      for (final el in elements) {
+          if (el.id == ignoreId) continue;
+
+          // 1. Check Collision with Elements (40x40)
+          final elRect = Rect.fromCenter(center: Offset(el.x, el.y), width: 40, height: 40);
+          if (labelRect.overlaps(elRect)) return true;
+          
+          // Line Intersects Element? (Optional, maybe too strict? But good for clarity)
+          if (hasLeaderLine && _lineIntersectsRect(myLineStart, myLineEnd, elRect)) return true;
+
+          // 2. Check Collision with Other Labels
+          if (el.labelX != null && el.labelY != null) {
+               final otherLabelCenter = Offset(el.x + el.labelX!, el.y + el.labelY!);
+               // Estimate other label size!
+               double otherW = 80;
+               double otherH = 30;
+               final r = _estimateLabelRect(el);
+               otherW = r.width;
+               otherH = r.height;
+
+               final otherLabelRect = Rect.fromCenter(center: otherLabelCenter, width: otherW, height: otherH);
+               
+               // A. Box vs Box
+               if (labelRect.overlaps(otherLabelRect)) return true;
+               
+               // B. My Line vs Other Box
+               if (hasLeaderLine && _lineIntersectsRect(myLineStart, myLineEnd, otherLabelRect)) return true;
+               
+               // C. Other Line vs My Box
+               // Only if other is not a pipe
+               if (el.type != 'pipe') {
+                   final otherLineStart = Offset(el.x, el.y);
+                   final otherLineEnd = otherLabelCenter;
+                   if (_lineIntersectsRect(otherLineStart, otherLineEnd, labelRect)) return true;
+               }
+          }
+      }
+      return false;
+  }
+  
+  // Cohen-Sutherland or simple segment overlap check
+  bool _lineIntersectsRect(Offset p1, Offset p2, Rect rect) {
+      // 1. Check if potential overlap exists (Bounding Box)
+      final lineRect = Rect.fromPoints(p1, p2);
+      if (!lineRect.overlaps(rect)) return false;
+      
+      // 2. Check intersection with any of the 4 sides
+      final rLeft = Offset(rect.left, rect.top);
+      final rRight = Offset(rect.right, rect.top); // Top Edge?
+      // Actually easier:
+      // Top: (left, top) -> (right, top)
+      // Bottom: (left, bottom) -> (right, bottom)
+      // Left: (left, top) -> (left, bottom)
+      // Right: (right, top) -> (right, bottom)
+      
+      // Segment P1-P2
+      return _itemsIntersect(p1, p2, Offset(rect.left, rect.top), Offset(rect.right, rect.top)) ||
+             _itemsIntersect(p1, p2, Offset(rect.left, rect.bottom), Offset(rect.right, rect.bottom)) ||
+             _itemsIntersect(p1, p2, Offset(rect.left, rect.top), Offset(rect.left, rect.bottom)) ||
+             _itemsIntersect(p1, p2, Offset(rect.right, rect.top), Offset(rect.right, rect.bottom));
+  }
+  
+  bool _itemsIntersect(Offset a1, Offset a2, Offset b1, Offset b2) {
+      // Vector cross product method
+      double cross(Offset v1, Offset v2) => v1.dx * v2.dy - v1.dy * v2.dx;
+      
+      final v = a2 - a1;
+      final w = b2 - b1;
+      
+      final d = cross(v, w);
+      if (d == 0) return false; // Parallel
+      
+      final r = b1 - a1;
+      final t = cross(r, w) / d;
+      final u = cross(r, v) / d;
+      
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+  }
+
+  void updateElementProperty(String id, String key, dynamic value) {
+    state = state.copyWith(
+      elements: state.elements.map((el) {
+        if (el.id == id) {
+          final newProps = Map<String, dynamic>.from(el.properties);
+          newProps[key] = value;
+          return el.copyWith(properties: newProps);
+        }
+        return el;
+      }).toList(),
+    );
+     _saveDebouncer?.cancel();
+    _saveDebouncer = Timer(const Duration(seconds: 1), _saveDrawing);
+  }
+
+  void updateAllFontSize(double newSize) {
+    state = state.copyWith(
+      elements: state.elements.map((el) {
+          final newProps = Map<String, dynamic>.from(el.properties);
+          newProps['fontSize'] = newSize;
+          return el.copyWith(properties: newProps);
+      }).toList(),
+    );
+    _saveDebouncer?.cancel();
+    _saveDebouncer = Timer(const Duration(seconds: 1), _saveDrawing);
+  }
+
+  void _saveDrawing() async {
+      // TODO: Implement Save
+      // We need valid projectId here. 
+      // For now, we will just print.
+      print('Auto-saving... (Implementation Pending: ProjectID needed)');
+      // if (state.projectId != null) {
+      //    await _repository.saveDrawing(state.projectId!, state.elements);
+      // }
   }
 }
 

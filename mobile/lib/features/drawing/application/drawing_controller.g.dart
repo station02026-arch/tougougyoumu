@@ -6,7 +6,7 @@ part of 'drawing_controller.dart';
 // RiverpodGenerator
 // **************************************************************************
 
-String _$drawingControllerHash() => r'76442a24e9309ac97fba061acde60fdccc7ec2f2';
+String _$drawingControllerHash() => r'0a6cb63265655fbed564f219dd63aec08d84660b';
 
 /// See also [DrawingController].
 @ProviderFor(DrawingController)

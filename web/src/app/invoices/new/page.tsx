@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+export const dynamic = 'force-dynamic';
+
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -24,7 +26,7 @@ type InvoiceItem = {
     source_type: 'material' | 'labor' | 'expense';
 };
 
-export default function NewInvoicePage() {
+function NewInvoiceForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const defaultProjectId = searchParams.get('projectId') || '';
@@ -331,5 +333,13 @@ export default function NewInvoicePage() {
                 </div>
             </form>
         </div>
+    );
+}
+
+export default function NewInvoicePage() {
+    return (
+        <Suspense fallback={<div>Loading...</div>}>
+            <NewInvoiceForm />
+        </Suspense>
     );
 }

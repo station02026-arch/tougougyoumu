@@ -29,6 +29,8 @@ mixin _$MaterialMaster {
   int get unitPrice => throw _privateConstructorUsedError;
   @JsonKey(name: 'drawing_master_id')
   int? get drawingMasterId => throw _privateConstructorUsedError;
+  @JsonKey(name: 'display_name')
+  String? get displayName => throw _privateConstructorUsedError; // Button Label Override
   @JsonKey(name: 'connection_type')
   String? get connectionType => throw _privateConstructorUsedError;
   @JsonKey(name: 'connection_rules')
@@ -36,6 +38,16 @@ mixin _$MaterialMaster {
       throw _privateConstructorUsedError;
   @JsonKey(name: 'shape_data')
   Map<String, dynamic> get shapeData => throw _privateConstructorUsedError;
+  @JsonKey(name: 'menu_group_id')
+  int? get menuGroupId => throw _privateConstructorUsedError;
+  @JsonKey(name: 'menu_group_name')
+  String? get menuGroupName => throw _privateConstructorUsedError;
+  @JsonKey(name: 'menu_group_icon')
+  String? get menuGroupIcon => throw _privateConstructorUsedError;
+  @JsonKey(name: 'group_sort_order')
+  int get groupSortOrder => throw _privateConstructorUsedError;
+  @JsonKey(name: 'row_index')
+  int get rowIndex => throw _privateConstructorUsedError;
 
   /// Serializes this MaterialMaster to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -61,9 +73,15 @@ abstract class $MaterialMasterCopyWith<$Res> {
     String size,
     @JsonKey(name: 'unit_price') int unitPrice,
     @JsonKey(name: 'drawing_master_id') int? drawingMasterId,
+    @JsonKey(name: 'display_name') String? displayName,
     @JsonKey(name: 'connection_type') String? connectionType,
     @JsonKey(name: 'connection_rules') Map<String, dynamic> connectionRules,
     @JsonKey(name: 'shape_data') Map<String, dynamic> shapeData,
+    @JsonKey(name: 'menu_group_id') int? menuGroupId,
+    @JsonKey(name: 'menu_group_name') String? menuGroupName,
+    @JsonKey(name: 'menu_group_icon') String? menuGroupIcon,
+    @JsonKey(name: 'group_sort_order') int groupSortOrder,
+    @JsonKey(name: 'row_index') int rowIndex,
   });
 }
 
@@ -88,9 +106,15 @@ class _$MaterialMasterCopyWithImpl<$Res, $Val extends MaterialMaster>
     Object? size = null,
     Object? unitPrice = null,
     Object? drawingMasterId = freezed,
+    Object? displayName = freezed,
     Object? connectionType = freezed,
     Object? connectionRules = null,
     Object? shapeData = null,
+    Object? menuGroupId = freezed,
+    Object? menuGroupName = freezed,
+    Object? menuGroupIcon = freezed,
+    Object? groupSortOrder = null,
+    Object? rowIndex = null,
   }) {
     return _then(
       _value.copyWith(
@@ -118,6 +142,10 @@ class _$MaterialMasterCopyWithImpl<$Res, $Val extends MaterialMaster>
                 ? _value.drawingMasterId
                 : drawingMasterId // ignore: cast_nullable_to_non_nullable
                       as int?,
+            displayName: freezed == displayName
+                ? _value.displayName
+                : displayName // ignore: cast_nullable_to_non_nullable
+                      as String?,
             connectionType: freezed == connectionType
                 ? _value.connectionType
                 : connectionType // ignore: cast_nullable_to_non_nullable
@@ -130,6 +158,26 @@ class _$MaterialMasterCopyWithImpl<$Res, $Val extends MaterialMaster>
                 ? _value.shapeData
                 : shapeData // ignore: cast_nullable_to_non_nullable
                       as Map<String, dynamic>,
+            menuGroupId: freezed == menuGroupId
+                ? _value.menuGroupId
+                : menuGroupId // ignore: cast_nullable_to_non_nullable
+                      as int?,
+            menuGroupName: freezed == menuGroupName
+                ? _value.menuGroupName
+                : menuGroupName // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            menuGroupIcon: freezed == menuGroupIcon
+                ? _value.menuGroupIcon
+                : menuGroupIcon // ignore: cast_nullable_to_non_nullable
+                      as String?,
+            groupSortOrder: null == groupSortOrder
+                ? _value.groupSortOrder
+                : groupSortOrder // ignore: cast_nullable_to_non_nullable
+                      as int,
+            rowIndex: null == rowIndex
+                ? _value.rowIndex
+                : rowIndex // ignore: cast_nullable_to_non_nullable
+                      as int,
           )
           as $Val,
     );
@@ -152,9 +200,15 @@ abstract class _$$MaterialMasterImplCopyWith<$Res>
     String size,
     @JsonKey(name: 'unit_price') int unitPrice,
     @JsonKey(name: 'drawing_master_id') int? drawingMasterId,
+    @JsonKey(name: 'display_name') String? displayName,
     @JsonKey(name: 'connection_type') String? connectionType,
     @JsonKey(name: 'connection_rules') Map<String, dynamic> connectionRules,
     @JsonKey(name: 'shape_data') Map<String, dynamic> shapeData,
+    @JsonKey(name: 'menu_group_id') int? menuGroupId,
+    @JsonKey(name: 'menu_group_name') String? menuGroupName,
+    @JsonKey(name: 'menu_group_icon') String? menuGroupIcon,
+    @JsonKey(name: 'group_sort_order') int groupSortOrder,
+    @JsonKey(name: 'row_index') int rowIndex,
   });
 }
 
@@ -178,9 +232,15 @@ class __$$MaterialMasterImplCopyWithImpl<$Res>
     Object? size = null,
     Object? unitPrice = null,
     Object? drawingMasterId = freezed,
+    Object? displayName = freezed,
     Object? connectionType = freezed,
     Object? connectionRules = null,
     Object? shapeData = null,
+    Object? menuGroupId = freezed,
+    Object? menuGroupName = freezed,
+    Object? menuGroupIcon = freezed,
+    Object? groupSortOrder = null,
+    Object? rowIndex = null,
   }) {
     return _then(
       _$MaterialMasterImpl(
@@ -208,6 +268,10 @@ class __$$MaterialMasterImplCopyWithImpl<$Res>
             ? _value.drawingMasterId
             : drawingMasterId // ignore: cast_nullable_to_non_nullable
                   as int?,
+        displayName: freezed == displayName
+            ? _value.displayName
+            : displayName // ignore: cast_nullable_to_non_nullable
+                  as String?,
         connectionType: freezed == connectionType
             ? _value.connectionType
             : connectionType // ignore: cast_nullable_to_non_nullable
@@ -220,6 +284,26 @@ class __$$MaterialMasterImplCopyWithImpl<$Res>
             ? _value._shapeData
             : shapeData // ignore: cast_nullable_to_non_nullable
                   as Map<String, dynamic>,
+        menuGroupId: freezed == menuGroupId
+            ? _value.menuGroupId
+            : menuGroupId // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        menuGroupName: freezed == menuGroupName
+            ? _value.menuGroupName
+            : menuGroupName // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        menuGroupIcon: freezed == menuGroupIcon
+            ? _value.menuGroupIcon
+            : menuGroupIcon // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        groupSortOrder: null == groupSortOrder
+            ? _value.groupSortOrder
+            : groupSortOrder // ignore: cast_nullable_to_non_nullable
+                  as int,
+        rowIndex: null == rowIndex
+            ? _value.rowIndex
+            : rowIndex // ignore: cast_nullable_to_non_nullable
+                  as int,
       ),
     );
   }
@@ -235,11 +319,17 @@ class _$MaterialMasterImpl implements _MaterialMaster {
     required this.size,
     @JsonKey(name: 'unit_price') this.unitPrice = 0,
     @JsonKey(name: 'drawing_master_id') this.drawingMasterId,
+    @JsonKey(name: 'display_name') this.displayName,
     @JsonKey(name: 'connection_type') this.connectionType,
     @JsonKey(name: 'connection_rules')
     final Map<String, dynamic> connectionRules = const {},
     @JsonKey(name: 'shape_data')
     final Map<String, dynamic> shapeData = const {},
+    @JsonKey(name: 'menu_group_id') this.menuGroupId,
+    @JsonKey(name: 'menu_group_name') this.menuGroupName,
+    @JsonKey(name: 'menu_group_icon') this.menuGroupIcon,
+    @JsonKey(name: 'group_sort_order') this.groupSortOrder = 0,
+    @JsonKey(name: 'row_index') this.rowIndex = 1,
   }) : _connectionRules = connectionRules,
        _shapeData = shapeData;
 
@@ -260,6 +350,10 @@ class _$MaterialMasterImpl implements _MaterialMaster {
   @override
   @JsonKey(name: 'drawing_master_id')
   final int? drawingMasterId;
+  @override
+  @JsonKey(name: 'display_name')
+  final String? displayName;
+  // Button Label Override
   @override
   @JsonKey(name: 'connection_type')
   final String? connectionType;
@@ -282,8 +376,24 @@ class _$MaterialMasterImpl implements _MaterialMaster {
   }
 
   @override
+  @JsonKey(name: 'menu_group_id')
+  final int? menuGroupId;
+  @override
+  @JsonKey(name: 'menu_group_name')
+  final String? menuGroupName;
+  @override
+  @JsonKey(name: 'menu_group_icon')
+  final String? menuGroupIcon;
+  @override
+  @JsonKey(name: 'group_sort_order')
+  final int groupSortOrder;
+  @override
+  @JsonKey(name: 'row_index')
+  final int rowIndex;
+
+  @override
   String toString() {
-    return 'MaterialMaster(id: $id, category: $category, name: $name, size: $size, unitPrice: $unitPrice, drawingMasterId: $drawingMasterId, connectionType: $connectionType, connectionRules: $connectionRules, shapeData: $shapeData)';
+    return 'MaterialMaster(id: $id, category: $category, name: $name, size: $size, unitPrice: $unitPrice, drawingMasterId: $drawingMasterId, displayName: $displayName, connectionType: $connectionType, connectionRules: $connectionRules, shapeData: $shapeData, menuGroupId: $menuGroupId, menuGroupName: $menuGroupName, menuGroupIcon: $menuGroupIcon, groupSortOrder: $groupSortOrder, rowIndex: $rowIndex)';
   }
 
   @override
@@ -300,6 +410,8 @@ class _$MaterialMasterImpl implements _MaterialMaster {
                 other.unitPrice == unitPrice) &&
             (identical(other.drawingMasterId, drawingMasterId) ||
                 other.drawingMasterId == drawingMasterId) &&
+            (identical(other.displayName, displayName) ||
+                other.displayName == displayName) &&
             (identical(other.connectionType, connectionType) ||
                 other.connectionType == connectionType) &&
             const DeepCollectionEquality().equals(
@@ -309,7 +421,17 @@ class _$MaterialMasterImpl implements _MaterialMaster {
             const DeepCollectionEquality().equals(
               other._shapeData,
               _shapeData,
-            ));
+            ) &&
+            (identical(other.menuGroupId, menuGroupId) ||
+                other.menuGroupId == menuGroupId) &&
+            (identical(other.menuGroupName, menuGroupName) ||
+                other.menuGroupName == menuGroupName) &&
+            (identical(other.menuGroupIcon, menuGroupIcon) ||
+                other.menuGroupIcon == menuGroupIcon) &&
+            (identical(other.groupSortOrder, groupSortOrder) ||
+                other.groupSortOrder == groupSortOrder) &&
+            (identical(other.rowIndex, rowIndex) ||
+                other.rowIndex == rowIndex));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -322,9 +444,15 @@ class _$MaterialMasterImpl implements _MaterialMaster {
     size,
     unitPrice,
     drawingMasterId,
+    displayName,
     connectionType,
     const DeepCollectionEquality().hash(_connectionRules),
     const DeepCollectionEquality().hash(_shapeData),
+    menuGroupId,
+    menuGroupName,
+    menuGroupIcon,
+    groupSortOrder,
+    rowIndex,
   );
 
   /// Create a copy of MaterialMaster
@@ -352,10 +480,16 @@ abstract class _MaterialMaster implements MaterialMaster {
     required final String size,
     @JsonKey(name: 'unit_price') final int unitPrice,
     @JsonKey(name: 'drawing_master_id') final int? drawingMasterId,
+    @JsonKey(name: 'display_name') final String? displayName,
     @JsonKey(name: 'connection_type') final String? connectionType,
     @JsonKey(name: 'connection_rules')
     final Map<String, dynamic> connectionRules,
     @JsonKey(name: 'shape_data') final Map<String, dynamic> shapeData,
+    @JsonKey(name: 'menu_group_id') final int? menuGroupId,
+    @JsonKey(name: 'menu_group_name') final String? menuGroupName,
+    @JsonKey(name: 'menu_group_icon') final String? menuGroupIcon,
+    @JsonKey(name: 'group_sort_order') final int groupSortOrder,
+    @JsonKey(name: 'row_index') final int rowIndex,
   }) = _$MaterialMasterImpl;
 
   factory _MaterialMaster.fromJson(Map<String, dynamic> json) =
@@ -376,6 +510,9 @@ abstract class _MaterialMaster implements MaterialMaster {
   @JsonKey(name: 'drawing_master_id')
   int? get drawingMasterId;
   @override
+  @JsonKey(name: 'display_name')
+  String? get displayName; // Button Label Override
+  @override
   @JsonKey(name: 'connection_type')
   String? get connectionType;
   @override
@@ -384,6 +521,21 @@ abstract class _MaterialMaster implements MaterialMaster {
   @override
   @JsonKey(name: 'shape_data')
   Map<String, dynamic> get shapeData;
+  @override
+  @JsonKey(name: 'menu_group_id')
+  int? get menuGroupId;
+  @override
+  @JsonKey(name: 'menu_group_name')
+  String? get menuGroupName;
+  @override
+  @JsonKey(name: 'menu_group_icon')
+  String? get menuGroupIcon;
+  @override
+  @JsonKey(name: 'group_sort_order')
+  int get groupSortOrder;
+  @override
+  @JsonKey(name: 'row_index')
+  int get rowIndex;
 
   /// Create a copy of MaterialMaster
   /// with the given fields replaced by the non-null parameter values.

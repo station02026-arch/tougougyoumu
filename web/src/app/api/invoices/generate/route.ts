@@ -83,6 +83,18 @@ export async function POST(request: Request) {
             const pipeLengths: Record<string, number> = {}; // Track total length per pipe type
 
             elements.forEach(el => {
+                // [Exclusion] Water Meters (量水器) are not billed
+                if (el.properties?.category === '量水器' || el.type === 'meter' || el.properties?.name?.includes('量水器')) {
+                    return;
+                }
+
+                // [Exclusion] Existing Pipes (Renovation Base)
+                // Flutter 'isExisting' field maps to JSON key 'isExisting' or 'is_existing' depending on config.
+                // Default Freezed uses camelCase.
+                if (el.isExisting === true || el.properties?.isExisting === true) {
+                    return;
+                }
+
                 // If it's a pipe, we sum length
                 if (el.type === 'pipe') {
                     // Default length in mobile is 1000.0 (mm)

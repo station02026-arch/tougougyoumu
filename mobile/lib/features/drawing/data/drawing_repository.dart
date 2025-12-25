@@ -50,4 +50,25 @@ class DrawingRepository {
       }
     }
   }
+
+
+  Future<List<DrawingElement>> fetchDrawing(String projectId) async {
+    try {
+      final response = await _client
+          .from('drawings')
+          .select('drawing_data')
+          .eq('project_id', projectId)
+          .maybeSingle();
+
+      if (response == null || response['drawing_data'] == null) {
+        return [];
+      }
+
+      final data = response['drawing_data'] as List;
+      return data.map((e) => DrawingElement.fromJson(e)).toList();
+    } catch (e) {
+      print('Error loading drawing: $e');
+      return []; // Return empty on error or handle gracefully
+    }
+  }
 }

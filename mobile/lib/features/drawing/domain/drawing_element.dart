@@ -12,6 +12,11 @@ sealed class DrawingElement with _$DrawingElement {
     required double y,
     @Default(0.0) double rotation,
     @Default({}) Map<String, dynamic> properties,
+    int? materialMasterId, // Link to source material for BOM/Pricing
+    @Default(false) bool isExisting, // New: Existing pipe support
+    double? labelX, // Label Offset X
+    double? labelY, // Label Offset Y
+    String? labelText, // Custom Label Text
   }) = _DrawingElement;
 
   factory DrawingElement.fromJson(Map<String, dynamic> json) =>

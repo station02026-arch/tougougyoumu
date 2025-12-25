@@ -17,7 +17,7 @@ sealed class DrawingState with _$DrawingState {
     @Default([]) List<DrawingElement> elements,
     @Default('HIVP') String selectedCategory,
 
-    @Default('20') String selectedSize,
+    @Default('13') String selectedSize,
     @Default(null) MaterialMaster? selectedPart, // Replaces selectedType
     @Default(0) double currentRotation,
     @Default(-90.0) double currentBend, // Default -90 (Up)
@@ -28,5 +28,14 @@ sealed class DrawingState with _$DrawingState {
     @Default(null) DrawingDirection? drawingDirection,
     @Default(null) ConnectionPoint? activeConnectionPoint, // Where the NEXT part connects
     @Default(null) String? lastElementId, // ID of the tip element
+    @Default(false) bool isExistingMode, // Existing pipe mode (Renovation)
+    
+    @Default(null) ConnectionPoint? lastRegularConnectionPoint, // Save main-line anchor
+    
+    // Auto-Jump Queue
+    @Default([]) List<ConnectionPoint> unresolvedBranches, 
+    
+    // UI Logic
+    @Default(false) bool isReducingMode,
   }) = _DrawingState;
 }

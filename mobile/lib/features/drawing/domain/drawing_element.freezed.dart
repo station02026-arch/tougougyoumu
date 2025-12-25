@@ -28,6 +28,13 @@ mixin _$DrawingElement {
   double get y => throw _privateConstructorUsedError;
   double get rotation => throw _privateConstructorUsedError;
   Map<String, dynamic> get properties => throw _privateConstructorUsedError;
+  int? get materialMasterId =>
+      throw _privateConstructorUsedError; // Link to source material for BOM/Pricing
+  bool get isExisting =>
+      throw _privateConstructorUsedError; // New: Existing pipe support
+  double? get labelX => throw _privateConstructorUsedError; // Label Offset X
+  double? get labelY => throw _privateConstructorUsedError; // Label Offset Y
+  String? get labelText => throw _privateConstructorUsedError;
 
   /// Serializes this DrawingElement to a JSON map.
   Map<String, dynamic> toJson() => throw _privateConstructorUsedError;
@@ -53,6 +60,11 @@ abstract class $DrawingElementCopyWith<$Res> {
     double y,
     double rotation,
     Map<String, dynamic> properties,
+    int? materialMasterId,
+    bool isExisting,
+    double? labelX,
+    double? labelY,
+    String? labelText,
   });
 }
 
@@ -77,6 +89,11 @@ class _$DrawingElementCopyWithImpl<$Res, $Val extends DrawingElement>
     Object? y = null,
     Object? rotation = null,
     Object? properties = null,
+    Object? materialMasterId = freezed,
+    Object? isExisting = null,
+    Object? labelX = freezed,
+    Object? labelY = freezed,
+    Object? labelText = freezed,
   }) {
     return _then(
       _value.copyWith(
@@ -104,6 +121,26 @@ class _$DrawingElementCopyWithImpl<$Res, $Val extends DrawingElement>
                 ? _value.properties
                 : properties // ignore: cast_nullable_to_non_nullable
                       as Map<String, dynamic>,
+            materialMasterId: freezed == materialMasterId
+                ? _value.materialMasterId
+                : materialMasterId // ignore: cast_nullable_to_non_nullable
+                      as int?,
+            isExisting: null == isExisting
+                ? _value.isExisting
+                : isExisting // ignore: cast_nullable_to_non_nullable
+                      as bool,
+            labelX: freezed == labelX
+                ? _value.labelX
+                : labelX // ignore: cast_nullable_to_non_nullable
+                      as double?,
+            labelY: freezed == labelY
+                ? _value.labelY
+                : labelY // ignore: cast_nullable_to_non_nullable
+                      as double?,
+            labelText: freezed == labelText
+                ? _value.labelText
+                : labelText // ignore: cast_nullable_to_non_nullable
+                      as String?,
           )
           as $Val,
     );
@@ -126,6 +163,11 @@ abstract class _$$DrawingElementImplCopyWith<$Res>
     double y,
     double rotation,
     Map<String, dynamic> properties,
+    int? materialMasterId,
+    bool isExisting,
+    double? labelX,
+    double? labelY,
+    String? labelText,
   });
 }
 
@@ -149,6 +191,11 @@ class __$$DrawingElementImplCopyWithImpl<$Res>
     Object? y = null,
     Object? rotation = null,
     Object? properties = null,
+    Object? materialMasterId = freezed,
+    Object? isExisting = null,
+    Object? labelX = freezed,
+    Object? labelY = freezed,
+    Object? labelText = freezed,
   }) {
     return _then(
       _$DrawingElementImpl(
@@ -176,6 +223,26 @@ class __$$DrawingElementImplCopyWithImpl<$Res>
             ? _value._properties
             : properties // ignore: cast_nullable_to_non_nullable
                   as Map<String, dynamic>,
+        materialMasterId: freezed == materialMasterId
+            ? _value.materialMasterId
+            : materialMasterId // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        isExisting: null == isExisting
+            ? _value.isExisting
+            : isExisting // ignore: cast_nullable_to_non_nullable
+                  as bool,
+        labelX: freezed == labelX
+            ? _value.labelX
+            : labelX // ignore: cast_nullable_to_non_nullable
+                  as double?,
+        labelY: freezed == labelY
+            ? _value.labelY
+            : labelY // ignore: cast_nullable_to_non_nullable
+                  as double?,
+        labelText: freezed == labelText
+            ? _value.labelText
+            : labelText // ignore: cast_nullable_to_non_nullable
+                  as String?,
       ),
     );
   }
@@ -191,6 +258,11 @@ class _$DrawingElementImpl implements _DrawingElement {
     required this.y,
     this.rotation = 0.0,
     final Map<String, dynamic> properties = const {},
+    this.materialMasterId,
+    this.isExisting = false,
+    this.labelX,
+    this.labelY,
+    this.labelText,
   }) : _properties = properties;
 
   factory _$DrawingElementImpl.fromJson(Map<String, dynamic> json) =>
@@ -218,8 +290,24 @@ class _$DrawingElementImpl implements _DrawingElement {
   }
 
   @override
+  final int? materialMasterId;
+  // Link to source material for BOM/Pricing
+  @override
+  @JsonKey()
+  final bool isExisting;
+  // New: Existing pipe support
+  @override
+  final double? labelX;
+  // Label Offset X
+  @override
+  final double? labelY;
+  // Label Offset Y
+  @override
+  final String? labelText;
+
+  @override
   String toString() {
-    return 'DrawingElement(id: $id, type: $type, x: $x, y: $y, rotation: $rotation, properties: $properties)';
+    return 'DrawingElement(id: $id, type: $type, x: $x, y: $y, rotation: $rotation, properties: $properties, materialMasterId: $materialMasterId, isExisting: $isExisting, labelX: $labelX, labelY: $labelY, labelText: $labelText)';
   }
 
   @override
@@ -236,7 +324,15 @@ class _$DrawingElementImpl implements _DrawingElement {
             const DeepCollectionEquality().equals(
               other._properties,
               _properties,
-            ));
+            ) &&
+            (identical(other.materialMasterId, materialMasterId) ||
+                other.materialMasterId == materialMasterId) &&
+            (identical(other.isExisting, isExisting) ||
+                other.isExisting == isExisting) &&
+            (identical(other.labelX, labelX) || other.labelX == labelX) &&
+            (identical(other.labelY, labelY) || other.labelY == labelY) &&
+            (identical(other.labelText, labelText) ||
+                other.labelText == labelText));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -249,6 +345,11 @@ class _$DrawingElementImpl implements _DrawingElement {
     y,
     rotation,
     const DeepCollectionEquality().hash(_properties),
+    materialMasterId,
+    isExisting,
+    labelX,
+    labelY,
+    labelText,
   );
 
   /// Create a copy of DrawingElement
@@ -276,6 +377,11 @@ abstract class _DrawingElement implements DrawingElement {
     required final double y,
     final double rotation,
     final Map<String, dynamic> properties,
+    final int? materialMasterId,
+    final bool isExisting,
+    final double? labelX,
+    final double? labelY,
+    final String? labelText,
   }) = _$DrawingElementImpl;
 
   factory _DrawingElement.fromJson(Map<String, dynamic> json) =
@@ -293,6 +399,16 @@ abstract class _DrawingElement implements DrawingElement {
   double get rotation;
   @override
   Map<String, dynamic> get properties;
+  @override
+  int? get materialMasterId; // Link to source material for BOM/Pricing
+  @override
+  bool get isExisting; // New: Existing pipe support
+  @override
+  double? get labelX; // Label Offset X
+  @override
+  double? get labelY; // Label Offset Y
+  @override
+  String? get labelText;
 
   /// Create a copy of DrawingElement
   /// with the given fields replaced by the non-null parameter values.
